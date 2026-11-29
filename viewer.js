@@ -12,12 +12,16 @@ const SEE_THROUGH = '#b4bdcb';   // parts in the 'Both' view: one neutral color 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CAT = { airplane: 'Airplane', cabinet: 'Cabinet', chair: 'Chair', table: 'Table' };
 const $ = id => document.getElementById(id);
+// asset version from the script URL (index.html loads viewer.js?v=...): data is fetched with the same version, so a page
+// update never pairs a cached script with newer data
+const VERSION = new URL(import.meta.url).searchParams.get('v') || '';
+const withV = p => (VERSION ? `${p}?v=${VERSION}` : p);
 
 // ---------- data ----------
 const cache = new Map();
 function getJSON(path) {
   if (!cache.has(path)) {
-    cache.set(path, fetch(path, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); }));
+    cache.set(path, fetch(withV(path)).then(r => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); }));
   }
   return cache.get(path);
 }
@@ -305,10 +309,10 @@ async function initHero(index) {
       viewer.setModel(m, colorsFor(names));
       viewer.setMode('parts');
       viewer.strokeGroup.visible = true;
-      const order = m.part_order.filter(n => viewer.parts.has(n)).map(n => ({ name: n }));
+      const order = (Array.isArray(m.part_order) ? m.part_order : names).filter(n => viewer.parts.has(n)).map(n => ({ name: n }));
       const nS = viewer.strokes.length, nP = order.length;
       const T1 = Math.min(4.5, Math.max(2.6, nS * 0.04)), T2 = Math.min(4.8, Math.max(2.2, nP * 0.42));
-      plan = { order, json: m.strokes_text, T1, P0: T1 + 0.4, T2, F0: T1 + 0.4 + T2 + 0.3, end: T1 + 0.4 + T2 + 0.3 + 1.0 + 2.6 };
+      plan = { order, json: typeof m.strokes_text === 'string' ? m.strokes_text : '', T1, P0: T1 + 0.4, T2, F0: T1 + 0.4 + T2 + 0.3, end: T1 + 0.4 + T2 + 0.3 + 1.0 + 2.6 };
       for (const s of viewer.strokes) { s.material.transparent = true; s.material.opacity = 1; }
       for (const mesh of viewer.parts.values()) { mesh.material.transparent = true; mesh.material.depthWrite = false; }
       cat.textContent = `${CAT[m.category]}, the median sketch`;
