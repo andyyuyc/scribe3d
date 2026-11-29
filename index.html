@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribe3D: VR sketch coordinates to editable 3D part programs</title>
+<meta name="description" content="Scribe3D writes the strokes of a VR sketch down as coordinates; a general-purpose LLM writes a Blender program that builds the object from named parts, in the sketch's own frame. No training, no 2D detour.">
+<meta property="og:title" content="Scribe3D: Turning VR Sketch Coordinates into Registered and Editable 3D Part Programs without Training or 2D Detours">
+<meta property="og:description" content="The strokes of a VR sketch, written down as coordinates, let a general-purpose LLM write a Blender program that builds the object from named parts, registered to the sketch and editable one part at a time.">
+<meta property="og:image" content="https://yuyichen.net/scribe3d/img/og.jpg">
+<meta property="og:url" content="https://yuyichen.net/scribe3d/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="wrap">
+    <h1 class="title"><span class="title-name">Scribe3D</span><span class="title-rest">Turning VR sketch coordinates into registered and editable 3D part programs without training or 2D detours</span></h1>
+    <p class="authors"><a href="https://yuyichen.net">Yichen Yu</a> and Qiao Jin<br><span class="affil">North Carolina State University</span></p>
+    <p class="links">
+      <span class="btn is-pending" title="The arXiv listing goes live on November 30, 2026">Paper on arXiv: November 30</span>
+      <a class="btn" href="#bibtex">Cite</a>
+    </p>
+    <p class="lead">A VR sketch is drawn in 3D, at the size and in the place its object should be. Scribe3D writes its strokes down as coordinates. A general-purpose language model reads them and writes a Blender program that builds the object from named parts, in the sketch&rsquo;s own frame. Nothing is trained, and nothing is rendered to images on the way.</p>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="explore" aria-labelledby="explore-h">
+  <div class="wrap wide">
+    <h2 id="explore-h" class="visually-hidden">Explore a result</h2>
+    <div class="explorer">
+      <div class="stage-col">
+        <div class="toolbar">
+          <div class="seg" role="radiogroup" aria-label="Example sketch" id="pick-example"></div>
+          <div class="seg" role="radiogroup" aria-label="What to show" id="pick-mode">
+            <button type="button" role="radio" aria-checked="false" data-mode="strokes">Strokes</button>
+            <button type="button" role="radio" aria-checked="true" data-mode="both">Both</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="parts">Parts</button>
+          </div>
+        </div>
+        <div class="stage" id="stage-main">
+          <div class="stage-msg" aria-live="polite">Loading the 3D view&hellip;</div>
+          <div class="tip" hidden></div>
+          <div class="order-key" aria-hidden="true"><span>first stroke</span><i></i><span>last stroke</span></div>
+        </div>
+        <p class="stage-note" id="main-note"></p>
+      </div>
+      <div class="io-col">
+        <div class="io">
+          <h3>What the model reads</h3>
+          <p class="io-sub">The user message, verbatim. Five line drawings of the same strokes are attached as images.</p>
+          <pre class="code code-in" id="io-in" tabindex="0"></pre>
+        </div>
+        <div class="io">
+          <h3>What it writes</h3>
+          <p class="io-sub">The Blender program it returned. Part names are colored as in the 3D view; point at one to find it.</p>
+          <pre class="code code-out" id="io-out" tabindex="0"></pre>
+        </div>
+        <ul class="parts-list" id="parts-list" aria-label="Named parts"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="prose-sec" aria-labelledby="abstract-h">
+  <div class="wrap">
+    <h2 id="abstract-h">Abstract</h2>
+    <p class="abstract">A VR sketch is drawn in 3D and placed where its object should be, yet training-free routes from a VR sketch to a 3D model pass through 2D, rendering the sketch to images and lifting the result back, and lose both depth and placement. We show that a minimal representation suffices instead: written down as coordinates in a normalized metric frame, the strokes let a general-purpose large language model (LLM) write a Blender program that builds the object as named parts in that same frame. The result is registered to the sketch, can be checked against it without ground truth, and can be edited one part at a time. On all 400 hand-drawn sketches of the VRSketch2Shape benchmark, our pipeline, Scribe3D, matches the trained state of the art without training (F-score 71.3 vs. 69.8, p&nbsp;=&nbsp;0.005; no significant difference in the official Chamfer distance or in aligned F-score; worse in aligned Chamfer distance and normal consistency), and asking the LLM to follow the strokes strictly, a variant we tested after the fact, gives 74.1 vs. 69.5 on the 320 sketches not used to develop it. The representation, more than our prompt or pipeline, carries this: an LL3M-style multi-agent pipeline given the same coordinates reaches a comparable level and two other frontier LLMs reach the trained model&rsquo;s level, whereas line drawings of the strokes instead of the coordinates cost 7.8 points and a 2D detour through an image generator and an image-to-3D model reaches only 43.3. Because output and sketch share a frame, the strokes lie a median 0.54% of the sketch size from the surface without registration, and a 45-degree rotation costs 4.9 points against 25.2 for the trained model. Because the program has named parts, all 499 untouched parts were rebuilt bit-identically across 59 single-part text edits, whereas re-sketching with the trained model ignores the edit or moves the rest of the shape.</p>
+  </div>
+</section>
+
+<section class="prose-sec" aria-labelledby="how-h">
+  <div class="wrap">
+    <h2 id="how-h">How it works</h2>
+  </div>
+  <figure class="fig wrap wide">
+    <img src="img/teaser.webp" width="2380" height="680" alt="Pipeline overview: a VR sketch of an airplane, its strokes written as coordinate text, the Blender program the LLM writes with named parts, the resulting airplane built from eleven colored parts, and the same airplane after the left wing was made 20 percent longer while the other ten parts stayed identical.">
+    <figcaption>A hand-drawn VR sketch (left) is written down as text. The LLM writes a Blender program that builds the object from named parts. An edit addressed to one part changes only that part&rsquo;s code: here the left wing becomes 20% longer while the other ten parts are rebuilt bit-identically.</figcaption>
+  </figure>
+  <div class="wrap">
+    <ol class="steps">
+      <li><h3>Write the strokes down as coordinates</h3><p>Each stroke becomes a list of up to 12 points, in centimeters, in a frame where the sketch&rsquo;s longest side measures 100&nbsp;cm and the origin is the bottom center of the sketch. Five line drawings of the strokes are attached by default; dropping them makes no significant difference.</p></li>
+      <li><h3>Let the LLM write a part program</h3><p>A general-purpose LLM (GPT-6 Astra in our experiments) writes a Blender 3.6 script that builds the object from 3 to 12 named parts, in the same frame as the strokes. The object comes out where the user drew it, at the size they drew it.</p></li>
+      <li><h3>Check the result against the strokes</h3><p>Because the output shares the sketch&rsquo;s frame, it can be compared with the strokes without any ground truth. Strokes the surface misses and parts the strokes do not support go back to the LLM, which moves, reshapes or deletes those parts only. A repair is kept only if the check score rises.</p></li>
+      <li><h3>Edit one part by name</h3><p>A text edit addressed to one part changes that part&rsquo;s code and nothing else. Every other part is rebuilt bit-identically.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="edit-sec" aria-labelledby="edit-h">
+  <div class="wrap">
+    <h2 id="edit-h">Edit one part, keep the rest</h2>
+    <p>Across 59 single-part text edits, all 499 parts that were not addressed were rebuilt bit-identically. Re-sketching with the trained model instead moves on average 23% of the rest of the surface (same noise seed; 12% after alignment), ignored edits included. Two vision-language models from other vendors judged 44 and 45 of the 59 edits done as asked.</p>
+  </div>
+  <div class="wrap wide">
+    <div class="explorer explorer-edit">
+      <div class="stage-col">
+        <div class="toolbar">
+          <div class="seg" role="radiogroup" aria-label="Edit example" id="pick-edit"></div>
+          <button type="button" class="btn-toggle" id="toggle-edit" aria-pressed="false">Show after the edit</button>
+        </div>
+        <div class="stage" id="stage-edit">
+          <div class="stage-msg" aria-live="polite">The edit view loads when you scroll here.</div>
+          <div class="tip" hidden></div>
+        </div>
+        <p class="stage-note" id="edit-note"></p>
+      </div>
+      <div class="io-col">
+        <div class="io">
+          <h3>The request</h3>
+          <p class="edit-request" id="edit-request"></p>
+          <p class="edit-check" id="edit-check"></p>
+        </div>
+        <div class="io">
+          <h3>What changed in the program</h3>
+          <p class="io-sub">Lines the model removed and added; all other lines are unchanged.</p>
+          <pre class="code code-diff" id="edit-diff" tabindex="0"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="prose-sec" aria-labelledby="results-h">
+  <div class="wrap">
+    <h2 id="results-h">Results on VRSketch2Shape</h2>
+    <p>All 400 hand-drawn test sketches of the benchmark (airplanes, cabinets, chairs and tables), scored with the official protocol.</p>
+    <div class="table-wrap">
+      <table class="results">
+        <caption class="visually-hidden">F-score on the 400 test sketches</caption>
+        <thead><tr><th scope="col">Method</th><th scope="col">Training on the benchmark</th><th scope="col" class="num">F-score</th></tr></thead>
+        <tbody>
+          <tr><td>LAS-Diffusion, retrained<sup>*</sup></td><td>yes</td><td class="num">40.2</td></tr>
+          <tr><td>Luo et al., retrained<sup>*</sup></td><td>yes</td><td class="num">48.8</td></tr>
+          <tr><td>VRSketch2Shape</td><td>yes</td><td class="num">69.8</td></tr>
+          <tr class="ours"><td>Scribe3D</td><td>none</td><td class="num">71.3</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine"><sup>*</sup> As reported by the VRSketch2Shape authors, with the same data and protocol. Scribe3D is higher on 240 of 400 sketches (p&nbsp;=&nbsp;0.005). It does not differ significantly in the official Chamfer distance or in F-score after alignment, and it is worse in Chamfer distance after alignment and in normal consistency.</p>
+    <ul class="findings">
+      <li><strong>Strict fidelity.</strong> Asking the LLM to follow the strokes strictly, a variant we tested after seeing the default results, gives 74.1 against 69.5 for the trained model on the 320 sketches not used to develop it.</li>
+      <li><strong>The coordinates carry the result.</strong> Giving the same LLM rendered views of the strokes instead of their coordinates costs 7.8 F-score points (70.6 vs. 62.8 on the same 40 sketches). A re-implementation of LL3M&rsquo;s multi-agent loop given the same coordinates reaches 72.2 against our 70.6, and Claude Fable 5.2 and Gemini 4 Argon reach the trained model&rsquo;s level on 60 sketches.</li>
+      <li><strong>No registration needed.</strong> The drawn strokes lie a median 0.54% of the sketch size from our surface, with no alignment at all. That is closer than the trained model&rsquo;s output after fitting it to the sketch&rsquo;s bounding box, on 370 of 400 sketches.</li>
+      <li><strong>Rotated sketches give rotated objects.</strong> Rotated by 45 degrees, our F-score falls from 69.1 to 64.2; the trained model, which generates in a canonical orientation, falls to 43.7.</li>
+      <li><strong>Cabinets are the exception.</strong> The programs build drawers, shelves and back panels inside the carcass, while the benchmark&rsquo;s reference is a solid with only an outer surface. Cabinets are the one category where the trained model scores higher.</li>
+    </ul>
+  </div>
+  <figure class="fig wrap mid">
+    <img src="img/qual.webp" width="2024" height="2113" loading="lazy" alt="Grid of results for airplanes, cabinets, chairs and tables: for each, the VR sketch with strokes colored by drawing order, the Scribe3D output, the trained VRSketch2Shape output and the ground truth.">
+    <figcaption>For each category, the sketch at the median F-score difference between Scribe3D and the trained model, so the examples are not selected for appearance. Strokes are colored by drawing order, from purple (first) to yellow (last).</figcaption>
+  </figure>
+</section>
+
+<section class="prose-sec" aria-labelledby="detour-h">
+  <div class="wrap">
+    <h2 id="detour-h">Why not go through 2D?</h2>
+    <p>Training-free pipelines usually render the sketch to an image, generate a picture of the object, and lift it back to 3D. We built such a detour from public models: a scribble ControlNet on Stable Diffusion&nbsp;1.5 turns the line drawing into a product photo, and Hunyuan3D-2 lifts the photo to a mesh. On 100 sketches it reaches an F-score of 43.3, against 71.3 for Scribe3D with coordinates only, and Scribe3D is better on 94 of them.</p>
+  </div>
+  <figure class="fig wrap mid">
+    <img src="img/i23d.webp" width="1932" height="1414" loading="lazy" alt="Four sketches with the line drawing given to the 2D detour, the image it generated, the mesh lifted from that image, and the Scribe3D output.">
+    <figcaption>One sketch per category, the one whose detour F-score is closest to the category mean. Hidden edges and hatching strokes, indistinguishable from structure in a single drawing, become wires, glass panes and frames.</figcaption>
+  </figure>
+</section>
+
+<section class="prose-sec" aria-labelledby="repair-h">
+  <div class="wrap">
+    <h2 id="repair-h">Checking and repairing without ground truth</h2>
+    <p>On 60 held-out sketches the check flags 32 of 60 models and keeps a repair for 19. Repair raises the F-score from 72.7 to 73.8, higher on 18 sketches and lower on one. A kept repair changes a median of 2 of 11 parts. Sending only the strokes, without the check&rsquo;s evidence, reaches a similar mean but lowers the F-score of 9 sketches instead of 1 and changes a median of 6.5 of 11 parts per kept round instead of 2: the evidence keeps the repair local.</p>
+  </div>
+  <figure class="fig wrap mid">
+    <img src="img/repair_blind_arxiv.webp" width="1561" height="846" loading="lazy" alt="A chair and a table, each repaired with and without the check's evidence, colored by how far the surface moved.">
+    <figcaption>Repair with and without the evidence, colored by distance to the original output. Chair: with the evidence, the LLM changes 3 of 8 parts, mostly the seat mesh; with only the strokes, it redraws 6 of 8. Table: the repair with the evidence changes two aprons but is rejected because the check score does not rise; with only the strokes, the LLM rewrites all 11 parts, the check score rises, and the kept round lowers the F-score from 90.5 to 84.1.</figcaption>
+  </figure>
+</section>
+
+<section class="prose-sec" aria-labelledby="beyond-h">
+  <div class="wrap">
+    <h2 id="beyond-h">Beyond the benchmark</h2>
+    <p>On synthetic sketches of four categories the trained model has never seen (bed, monitor, toilet, bathtub), Scribe3D scores higher on 20 of 24. On people and plants, far from the benchmark&rsquo;s rigid objects, the programs build figures in the sketched pose and plants with pots, stems and leaves modeled one by one, and score higher than the trained model on 19 of 20 sketches against the original meshes.</p>
+  </div>
+  <figure class="fig wrap narrow">
+    <img src="img/organic_cmp.webp" width="1320" height="1602" loading="lazy" alt="Sketches of people and plants with the outputs of the trained model, the 2D detour and Scribe3D, and the original meshes.">
+    <figcaption>People and plants: per category, the two sketches at the median F-score difference between Scribe3D and the trained model, not selected for appearance. Below each output: F-score against the rebuilt reference / against the raw mesh; in italics, the mesh itself against the rebuilt reference.</figcaption>
+  </figure>
+</section>
+
+<section class="prose-sec" id="bibtex" aria-labelledby="cite-h">
+  <div class="wrap">
+    <h2 id="cite-h">Cite</h2>
+    <div class="bib">
+      <pre class="code code-bib" id="bib-text" tabindex="0">@article{yu2026scribe3d,
+  title   = {Scribe3D: Turning VR Sketch Coordinates into Registered and
+             Editable 3D Part Programs without Training or 2D Detours},
+  author  = {Yu, Yichen and Jin, Qiao},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre>
+      <button type="button" class="btn btn-copy" id="copy-bib">Copy BibTeX</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Sketches from the VRSketch2Shape benchmark (Chen et al., 2026). People and plant meshes from ModelNet40.</p>
+  </div>
+</footer>
+
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
