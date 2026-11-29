@@ -130,33 +130,11 @@
 
 <section class="card" aria-labelledby="edit-h">
   <h2 id="edit-h">Editing One Part</h2>
-  <div class="explorer explorer-edit">
-    <div class="stage-col">
-      <div class="toolbar">
-        <div class="seg" role="radiogroup" aria-label="Edit example" id="pick-edit"></div>
-        <button type="button" class="btn-toggle" id="toggle-edit" aria-pressed="false">Show after the edit</button>
-      </div>
-      <div class="stage" id="stage-edit">
-        <div class="stage-msg" aria-live="polite">The edit view loads when you scroll here.</div>
-        <div class="tip" hidden></div>
-      </div>
-      <p class="stage-note" id="edit-note"></p>
-    </div>
-    <div class="io-col">
-      <div class="io">
-        <h3>The request</h3>
-        <p class="edit-request" id="edit-request"></p>
-        <p class="edit-check" id="edit-check"></p>
-      </div>
-      <div class="io">
-        <h3>What changed in the program</h3>
-        <p class="io-sub">Only these lines changed.</p>
-        <pre class="code code-diff" id="edit-diff" tabindex="0"></pre>
-      </div>
-    </div>
-  </div>
+  <figure class="fig fig-mid">
+    <img src="img/edits.webp" width="2350" height="1130" loading="lazy" alt="Four edits, each shown before and after: an airplane's left wing made about 20 percent longer, a chair's seat cushion made about 40 percent bigger, a table's front leg made about 40 percent bigger, and a chair's seat made about half as thick. The edited part is red; every other part looks the same before and after.">
+  </figure>
   <p class="claim">Edit one part by name; every other part stays bit-identical.</p>
-  <p class="sub">Ask for a change to one part: only its code changes, and every other part comes out exactly the same. Re-sketching with a trained model reshapes the rest too.</p>
+  <p class="sub">Ask for a change to one part: only that part changes (red), and the rest of the object comes out exactly the same.</p>
 </section>
 
 <section class="card" aria-labelledby="check-h">

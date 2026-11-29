@@ -38,37 +38,5 @@
    "ours": 67.5,
    "trained": 44.7
   }
- },
- {
-  "file": "edit_airplane_121e9fceb904.json",
-  "id": "airplane_121e9fceb904",
-  "category": "airplane",
-  "kind": "edit",
-  "target": "WingL",
-  "prompt": "Make this part about 20% longer."
- },
- {
-  "file": "edit_chair_2ed17abd0ff6.json",
-  "id": "chair_2ed17abd0ff6",
-  "category": "chair",
-  "kind": "edit",
-  "target": "SeatCushion",
-  "prompt": "Make this part about 40% bigger in every direction, and keep it attached where it is attached now."
- },
- {
-  "file": "edit_table_11bf776fe946.json",
-  "id": "table_11bf776fe946",
-  "category": "table",
-  "kind": "edit",
-  "target": "RightFrontLeg",
-  "prompt": "Make this part about 40% bigger in every direction, and keep it attached where it is attached now."
- },
- {
-  "file": "edit_chair_115b11a77b8d.json",
-  "id": "chair_115b11a77b8d",
-  "category": "chair",
-  "kind": "edit",
-  "target": "Seat",
-  "prompt": "Make this part about half as thick (more slender and delicate), keeping its length and where it sits."
  }
 ]

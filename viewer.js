@@ -1,5 +1,5 @@
 // Scribe3D project page: an animated overview (strokes drawn in order, then the program's parts appear in place),
-// an explorer for the median sketch of each category, and before/after views of single-part edits.
+// and an explorer for the median sketch of each category.
 // Data: models/*.json written by sketch_bench/code/project_page_export.py (int16-quantized; strokes and parts share one frame).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -8,7 +8,6 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 const PALETTE = ['#5b8def', '#e9a15b', '#5fae6e', '#e2595b', '#9c83d6', '#3e9c93',
                  '#e58e3c', '#8ea2bf', '#c46fa8', '#8d6e63', '#a3b93f', '#d9b44a'];
 const ORDER = ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'];   // drawing order: first (purple) to last (yellow)
-const EDIT_BASE = '#aeb8c8', EDIT_HI = '#d94f4f';
 const SEE_THROUGH = '#b4bdcb';   // parts in the 'Both' view: one neutral color so the strokes stay readable
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CAT = { airplane: 'Airplane', cabinet: 'Cabinet', chair: 'Chair', table: 'Table' };
@@ -172,12 +171,6 @@ class Viewer {
     this.applyMode();
     this.frame(box);
     this.msg.textContent = '';
-    this.request();
-  }
-  replacePart(name, geom) {
-    const mesh = this.parts.get(name);
-    if (!mesh || mesh.geometry === geom) return;
-    mesh.geometry = geom;          // the caller owns both geometries and disposes them
     this.request();
   }
   frame(box) {
@@ -443,55 +436,6 @@ async function initMain(index) {
   show(gallery[0]);
 }
 
-// ---------- edit explorer ----------
-async function initEdit(index) {
-  const viewer = new Viewer($('stage-edit'));
-  viewer.setMode('parts');
-  const toggle = $('toggle-edit'), req = $('edit-request'), check = $('edit-check'), diff = $('edit-diff'), note = $('edit-note');
-  const edits = index.filter(x => x.kind === 'edit');
-  const LABEL = { WingL: 'Airplane wing', SeatCushion: 'Chair cushion', RightFrontLeg: 'Table leg', Seat: 'Chair seat' };
-  let cur = null, after = false, token = 0;
-  const geoms = new Map();
-  const apply = () => {
-    if (!cur) return;
-    for (const p of cur.parts) {
-      const g = geoms.get((after && cur.changed.includes(p.name) ? 'after:' : 'before:') + p.name);
-      if (g) viewer.replacePart(p.name, g);
-    }
-    toggle.setAttribute('aria-pressed', after);
-    toggle.textContent = after ? 'Show before the edit' : 'Show after the edit';
-    note.textContent = after
-      ? 'After the edit.'
-      : 'Before the edit. Red: the part to change.';
-  };
-  const show = async item => {
-    const my = ++token;
-    viewer.msg.textContent = 'Loading…';
-    try {
-      const m = await getJSON('models/' + item.file);
-      if (my !== token) return;
-      cur = m; after = false;
-      geoms.forEach(g => g.dispose()); geoms.clear();
-      const colors = {}; m.parts.forEach(p => { colors[p.name] = p.name === m.target ? EDIT_HI : EDIT_BASE; });
-      viewer.setModel(m, colors);
-      viewer.setMode('parts');
-      for (const p of m.parts) geoms.set('before:' + p.name, viewer.parts.get(p.name).geometry.clone());
-      for (const p of m.after) geoms.set('after:' + p.name, partGeometry(p));
-      req.innerHTML = `<span class="target">${esc(m.target)}</span>&ldquo;${esc(m.prompt)}&rdquo;`;
-      check.innerHTML = `Other parts unchanged: <strong>${m.unchanged.length} of ${m.parts.length - 1}</strong>.`;
-      diff.innerHTML = m.diff.split('\n').map(l => {
-        const cls = l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
-        return `<span class="${cls}">${esc(l) || ' '}</span>`;
-      }).join('');
-      diff.scrollTop = 0;
-      apply();
-    } catch (err) { viewer.fail(err); }
-  };
-  toggle.addEventListener('click', () => { after = !after; apply(); });
-  radioGroup($('pick-edit'), edits.map(e => ({ ...e, label: LABEL[e.target] || e.target })), it => show(it));
-  show(edits[0]);
-}
-
 // ---------- boot ----------
 $('copy-bib').addEventListener('click', async e => {
   const b = e.currentTarget;
@@ -518,5 +462,4 @@ $('copy-bib').addEventListener('click', async e => {
     io.observe($(id));
   };
   lazy('stage-main', initMain);
-  lazy('stage-edit', initEdit);
 })();
