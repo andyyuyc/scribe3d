@@ -52,7 +52,12 @@ main { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
 .claim { margin: 20px auto 0; max-width: 62ch; text-align: center; font: 700 19px/1.4 var(--serif); color: var(--navy); }
 .sub { margin: 8px auto 0; max-width: 70ch; text-align: center; color: var(--body); }
 .intro { margin: -6px auto 18px; max-width: 70ch; text-align: center; color: var(--muted); }
-.abstract { margin: 0 auto; max-width: 860px; text-align: justify; hyphens: auto; }
+.summary { margin: 0 auto; max-width: 70ch; font-size: 18px; line-height: 1.6; color: var(--ink); text-align: center; }
+.full-abstract { max-width: 860px; margin: 18px auto 0; text-align: center; }
+.full-abstract summary { display: inline-block; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--link); padding: 4px 8px; border-radius: 4px; }
+.full-abstract summary:hover { background: var(--panel); }
+.full-abstract[open] summary { margin-bottom: 10px; }
+.abstract { margin: 0 auto; max-width: 860px; text-align: justify; hyphens: auto; font-size: 15.5px; }
 .abstract strong { color: var(--ink); }
 
 .fig { margin: 0 auto; }
@@ -163,7 +168,7 @@ main { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
   .hero { padding: 10px 10px 20px; }
   .card > h2 { font-size: 25px; }
   .claim { font-size: 17.5px; }
-  .sub, .claim { text-align: left; }
+  .sub, .claim, .summary { text-align: left; }
   .abstract { text-align: left; }
   .hero-stage { height: 58vh; min-height: 300px; max-height: 460px; }
   .hero-bar { width: calc(100% - 20px); bottom: 10px; font-size: 12px; padding: 7px 12px; }

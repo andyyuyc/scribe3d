@@ -423,10 +423,7 @@ async function initMain(index) {
       ioOut.innerHTML = highlightScript(m.script, colors);
       ioIn.scrollTop = 0; ioOut.scrollTop = 0;
       list.innerHTML = names.map(n => `<li data-part="${esc(n)}"><i style="background:${colors[n]}"></i>${esc(n)}</li>`).join('');
-      const f = m.fscore;
-      note.innerHTML = `The ${esc(m.category)} at the median F-score of Scribe3D among the ${m.n_in_category} test ${esc(m.category)}s. ` +
-        `F-score on this sketch: <strong>Scribe3D ${f.ours.toFixed(1)}</strong>, trained VRSketch2Shape ${f.trained.toFixed(1)}. ` +
-        `Drag to rotate, click and scroll to zoom, point at a part to see its name.`;
+      note.textContent = `A typical ${m.category} from the benchmark. Drag to rotate; point at a part to see its name.`;
     } catch (err) { viewer.fail(err); }
   };
   radioGroup($('pick-example'), gallery.map(g => ({ ...g, label: CAT[g.category] || g.category })), it => show(it));
@@ -464,8 +461,8 @@ async function initEdit(index) {
     toggle.setAttribute('aria-pressed', after);
     toggle.textContent = after ? 'Show before the edit' : 'Show after the edit';
     note.textContent = after
-      ? `After the edit. ${cur.unchanged.length} of ${cur.parts.length - 1} other parts are identical to before, triangle for triangle.`
-      : 'Before the edit. The part addressed by the request is red.';
+      ? 'After the edit.'
+      : 'Before the edit. Red: the part to change.';
   };
   const show = async item => {
     const my = ++token;
@@ -481,8 +478,7 @@ async function initEdit(index) {
       for (const p of m.parts) geoms.set('before:' + p.name, viewer.parts.get(p.name).geometry.clone());
       for (const p of m.after) geoms.set('after:' + p.name, partGeometry(p));
       req.innerHTML = `<span class="target">${esc(m.target)}</span>&ldquo;${esc(m.prompt)}&rdquo;`;
-      check.innerHTML = `<strong>${m.unchanged.length} of ${m.parts.length - 1}</strong> other parts are rebuilt identically; ` +
-        `only <strong>${esc(m.changed.join(', '))}</strong> changed.`;
+      check.innerHTML = `Other parts unchanged: <strong>${m.unchanged.length} of ${m.parts.length - 1}</strong>.`;
       diff.innerHTML = m.diff.split('\n').map(l => {
         const cls = l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
         return `<span class="${cls}">${esc(l) || ' '}</span>`;

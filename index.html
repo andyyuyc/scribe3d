@@ -49,12 +49,16 @@
     <div class="hero-cat" id="hero-cat"></div>
   </div>
   <p class="claim">A VR sketch, written down as coordinates, becomes a program of named parts built where it was drawn.</p>
-  <p class="sub">The strokes are drawn in the order the user drew them; the program is the one the model returned, and each part appears as its code is written. Drag the view to take over.</p>
+  <p class="sub">Strokes appear in the order they were drawn; each part appears as the model&rsquo;s program creates it.</p>
 </section>
 
 <section class="card" aria-labelledby="abstract-h">
   <h2 id="abstract-h">Abstract</h2>
+  <p class="summary">A VR sketch is drawn in 3D, right where the object should be. Instead of turning it into images, Scribe3D hands its strokes to a general-purpose LLM as plain coordinates. The LLM writes a Blender program that builds the object from named parts, at the place and size of the sketch. With no training, it matches a model trained for the task, and any part can be edited by name without touching the rest.</p>
+  <details class="full-abstract">
+    <summary>Full abstract</summary>
   <p class="abstract">A VR sketch is drawn in 3D and placed where its object should be, yet training-free routes from a VR sketch to a 3D model pass through 2D, rendering the sketch to images and lifting the result back, and lose both depth and placement. We show that a minimal representation suffices instead: written down as coordinates in a normalized metric frame, the strokes let a general-purpose large language model (LLM) write a Blender program that builds the object as named parts in that same frame. The result is registered to the sketch, can be checked against it without ground truth, and can be edited one part at a time. On all 400 hand-drawn sketches of the VRSketch2Shape benchmark, our pipeline, <strong>Scribe3D</strong>, matches the trained state of the art without training (F-score 71.3 vs. 69.8, p&nbsp;=&nbsp;0.005; no significant difference in the official Chamfer distance or in aligned F-score; worse in aligned Chamfer distance and normal consistency), and asking the LLM to follow the strokes strictly, a variant we tested after the fact, gives 74.1 vs. 69.5 on the 320 sketches not used to develop it. The representation, more than our prompt or pipeline, carries this: an LL3M-style multi-agent pipeline given the same coordinates reaches a comparable level and two other frontier LLMs reach the trained model&rsquo;s level, whereas line drawings of the strokes instead of the coordinates cost 7.8 points and a 2D detour through an image generator and an image-to-3D model reaches only 43.3. Because output and sketch share a frame, the strokes lie a median 0.54% of the sketch size from the surface without registration, and a 45-degree rotation costs 4.9 points against 25.2 for the trained model. Because the program has named parts, all 499 untouched parts were rebuilt bit-identically across 59 single-part text edits, whereas re-sketching with the trained model ignores the edit or moves the rest of the shape.</p>
+  </details>
 </section>
 
 <section class="card" aria-labelledby="motivation-h">
@@ -63,7 +67,7 @@
     <img src="img/i23d.webp" width="1932" height="1414" loading="lazy" alt="Four sketches with the line drawing given to a 2D pipeline, the image it generated, the mesh lifted from that image, and the Scribe3D output.">
   </figure>
   <p class="claim">A VR sketch is already 3D. Going through 2D throws that away.</p>
-  <p class="sub">Rendering the sketch to an image, generating a picture and lifting it back to 3D (ControlNet + Hunyuan3D-2) reaches an F-score of 43.3 on 100 sketches, against 71.3 for Scribe3D. In a single drawing, hidden edges and hatching look like structure and come back as wires, glass panes and frames.</p>
+  <p class="sub">Pipelines that render the sketch to an image and lift it back lose depth and placement: hidden edges and hatching come back as wires and frames.</p>
 </section>
 
 <section class="card" aria-labelledby="method-h">
@@ -72,12 +76,12 @@
     <img src="img/teaser.webp" width="2380" height="680" loading="lazy" alt="Pipeline overview: a VR sketch of an airplane, its strokes written as coordinate text, the Blender program the LLM writes with named parts, the resulting airplane built from eleven colored parts, and the same airplane after the left wing was made 20 percent longer while the other ten parts stayed identical.">
   </figure>
   <p class="claim">Strokes in as coordinates, named parts out, in the same frame.</p>
-  <p class="sub">Each stroke becomes up to 12 points in centimeters, in a frame whose longest side is 100&nbsp;cm. A general-purpose LLM (GPT-6 Astra) writes a Blender program that builds the object from 3 to 12 named parts in that frame. Because output and strokes share the frame, the result can be checked against the strokes and repaired, and an edit addressed to one part changes only that part&rsquo;s code.</p>
+  <p class="sub">The LLM reads the strokes as coordinates and writes a Blender program of named parts in the sketch&rsquo;s own frame. The result lands where it was drawn, can be checked against the strokes, and can be edited one part at a time.</p>
 </section>
 
 <section class="card" id="demo" aria-labelledby="demo-h">
   <h2 id="demo-h">Interactive Demo</h2>
-  <p class="intro">For each category, the sketch at the median F-score of Scribe3D, with the exact message the model read and the program it returned.</p>
+  <p class="intro">Pick a sketch and see what the model reads and what it writes.</p>
   <div class="explorer">
     <div class="stage-col">
       <div class="toolbar">
@@ -98,12 +102,12 @@
     <div class="io-col">
       <div class="io">
         <h3>What the model reads</h3>
-        <p class="io-sub">The user message, verbatim, plus five line drawings of the strokes.</p>
+        <p class="io-sub">The prompt it receives, with five line drawings of the strokes.</p>
         <pre class="code code-in" id="io-in" tabindex="0"></pre>
       </div>
       <div class="io">
         <h3>What it writes</h3>
-        <p class="io-sub">The Blender program it returned. Point at a part name to find the part.</p>
+        <p class="io-sub">Point at a part name to find the part.</p>
         <pre class="code code-out" id="io-out" tabindex="0"></pre>
       </div>
       <ul class="parts-list" id="parts-list" aria-label="Named parts"></ul>
@@ -121,7 +125,7 @@
     <img src="img/qual.webp" width="2024" height="2113" loading="lazy" alt="Grid of results for airplanes, cabinets, chairs and tables: for each, the VR sketch with strokes colored by drawing order, the Scribe3D output, the trained VRSketch2Shape output and the ground truth.">
   </figure>
   <p class="claim">Without training, on par with the trained state of the art.</p>
-  <p class="sub">F-score on all 400 hand-drawn sketches of VRSketch2Shape (p&nbsp;=&nbsp;0.005); no significant difference in Chamfer distance or after alignment. Asking the model to follow the strokes strictly gives 74.1 vs. 69.5 on the 320 sketches not used to develop it. Shown: the sketch at the median F-score difference in each category, not picked for looks.</p>
+  <p class="sub">F-score on the 400 hand-drawn sketches of the VRSketch2Shape benchmark. The examples are typical ones, not picked for looks.</p>
 </section>
 
 <section class="card" aria-labelledby="edit-h">
@@ -146,13 +150,13 @@
       </div>
       <div class="io">
         <h3>What changed in the program</h3>
-        <p class="io-sub">Lines the model removed and added; every other line is unchanged.</p>
+        <p class="io-sub">Only these lines changed.</p>
         <pre class="code code-diff" id="edit-diff" tabindex="0"></pre>
       </div>
     </div>
   </div>
   <p class="claim">Edit one part by name; every other part stays bit-identical.</p>
-  <p class="sub">Across 59 single-part text edits, all 499 parts that were not addressed were rebuilt bit-identically. Re-sketching with the trained model instead moves on average 23% of the rest of the surface, ignored edits included.</p>
+  <p class="sub">Ask for a change to one part: only its code changes, and every other part comes out exactly the same. Re-sketching with a trained model reshapes the rest too.</p>
 </section>
 
 <section class="card" aria-labelledby="check-h">
@@ -161,16 +165,16 @@
     <img src="img/repair_blind_arxiv.webp" width="1561" height="846" loading="lazy" alt="A chair and a table, each repaired with and without the check's evidence, colored by how far the surface moved.">
   </figure>
   <p class="claim">Output and sketch share a frame, so the result can be checked without ground truth.</p>
-  <p class="sub">The drawn strokes lie a median 0.54% of the sketch size from our surface, with no registration. Strokes the surface misses and parts the strokes do not support go back to the model as evidence; repair raises the F-score from 72.7 to 73.8 on 60 held-out sketches and changes a median of 2 of 11 parts. Given only the strokes instead (right column), the model changes 6 of 8 parts of the chair and all 11 of the table, whose F-score drops from 90.5 to 84.1.</p>
+  <p class="sub">Scribe3D sees where the result misses the strokes and asks the model to fix just those parts. Without that evidence (right), the model rewrites much more.</p>
 </section>
 
 <section class="card" aria-labelledby="beyond-h">
   <h2 id="beyond-h">Beyond the Benchmark</h2>
-  <figure class="fig fig-narrow">
-    <img src="img/organic_cmp.webp" width="1320" height="1602" loading="lazy" alt="Sketches of people and plants with the outputs of the trained model, the 2D detour and Scribe3D, and the original meshes.">
+  <figure class="fig fig-mid">
+    <img src="img/organic_cvpr.webp" width="2126" height="645" loading="lazy" alt="A sketched person and a sketched potted plant, each with the output of the trained model and the Scribe3D output.">
   </figure>
-  <p class="claim">People in the sketched pose, plants leaf by leaf.</p>
-  <p class="sub">The prompt was not changed for this test; it has general rules for people, written earlier for our modeling app, but none for plants. Against the original meshes, Scribe3D scores higher than the trained model on 19 of 20 people and plant sketches, and on 20 of 24 sketches of four categories the trained model has never seen (bed, monitor, toilet, bathtub). Numbers under each output: F-score against the rebuilt reference / against the raw mesh.</p>
+  <p class="claim">Beyond rigid objects.</p>
+  <p class="sub">Outside the benchmark, it builds people in the sketched pose and plants leaf by leaf. Numbers: F-score against the original mesh (in parentheses, against the rebuilt reference).</p>
 </section>
 
 <section class="card" id="bibtex" aria-labelledby="cite-h">
