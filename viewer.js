@@ -263,17 +263,6 @@ function radioGroup(container, items, onPick) {
   });
   return select;
 }
-// script with part-name string literals colored like their parts
-function highlightScript(src, colors) {
-  const names = Object.keys(colors).sort((a, b) => b.length - a.length);
-  let html = esc(src);
-  html = html.replace(/^(\s*#.*)$/gm, '<span class="cm">$1</span>');
-  if (names.length) {
-    const re = new RegExp(`(["'])(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\1`, 'g');
-    html = html.replace(re, (m, q, n) => `${q}<span class="pn" data-part="${n}" style="color:${colors[n]}">${n}</span>${q}`);
-  }
-  return html;
-}
 function wireHot(viewer, codeEls, list) {
   const mark = name => {
     for (const el of codeEls) el.querySelectorAll('.pn').forEach(s => {
@@ -291,21 +280,6 @@ function wireHot(viewer, codeEls, list) {
     el.addEventListener('mouseout', leave);
   }
 }
-// where in the program each part is first named (program order) and the line that names it
-function partLines(script, names) {
-  const lines = script.split('\n');
-  return names.map(n => {
-    let at = -1;
-    for (const q of ['"', "'"]) { const k = script.indexOf(q + n + q); if (k >= 0 && (at < 0 || k < at)) at = k; }
-    if (at < 0) {
-      const stem = n.replace(/[LR]$|(Left|Right)$/, '');
-      const k = stem.length > 2 ? script.indexOf(stem) : -1;
-      at = k;
-    }
-    const lineNo = at < 0 ? -1 : script.slice(0, at).split('\n').length - 1;
-    return { name: n, at: at < 0 ? Infinity : at, line: lineNo < 0 ? `# ${n}` : lines[lineNo].trim() };
-  }).sort((a, b) => a.at - b.at);
-}
 
 // ---------- animated overview ----------
 async function initHero(index) {
@@ -322,7 +296,6 @@ async function initHero(index) {
     const span = text.firstElementChild || text.appendChild(document.createElement('span'));
     if (span.textContent !== s) span.textContent = s;
   };
-  const strokeJSON = mm => { const t = mm.prompt.text, a = t.indexOf('[{'), b = t.lastIndexOf('}]'); return a >= 0 ? t.slice(a, b + 2) : ''; };
 
   async function load(i) {
     loading = true;
@@ -332,10 +305,10 @@ async function initHero(index) {
       viewer.setModel(m, colorsFor(names));
       viewer.setMode('parts');
       viewer.strokeGroup.visible = true;
-      const order = partLines(m.script, names);
+      const order = m.part_order.filter(n => viewer.parts.has(n)).map(n => ({ name: n }));
       const nS = viewer.strokes.length, nP = order.length;
       const T1 = Math.min(4.5, Math.max(2.6, nS * 0.04)), T2 = Math.min(4.8, Math.max(2.2, nP * 0.42));
-      plan = { order, json: strokeJSON(m), T1, P0: T1 + 0.4, T2, F0: T1 + 0.4 + T2 + 0.3, end: T1 + 0.4 + T2 + 0.3 + 1.0 + 2.6 };
+      plan = { order, json: m.strokes_text, T1, P0: T1 + 0.4, T2, F0: T1 + 0.4 + T2 + 0.3, end: T1 + 0.4 + T2 + 0.3 + 1.0 + 2.6 };
       for (const s of viewer.strokes) { s.material.transparent = true; s.material.opacity = 1; }
       for (const mesh of viewer.parts.values()) { mesh.material.transparent = true; mesh.material.depthWrite = false; }
       cat.textContent = `${CAT[m.category]}, the median sketch`;
@@ -368,7 +341,7 @@ async function initHero(index) {
       if (t >= plan.P0 + j * per) cur = o;
     });
     if (t < plan.T1 + 0.2) setText('Strokes as text', plan.json.slice(0, Math.floor(Math.min(1, t / plan.T1) * plan.json.length)), true);
-    else if (t < plan.F0) setText('Program', cur ? cur.line : 'import bpy', false);
+    else if (t < plan.F0) setText('Building', cur ? cur.name : '', false);
     else setText('Result', `${plan.order.length} named parts, built where the strokes were drawn`, false);
     viewer.request();
   }
@@ -399,8 +372,8 @@ async function initHero(index) {
 async function initMain(index) {
   const stage = $('stage-main');
   const viewer = new Viewer(stage);
-  const ioIn = $('io-in'), ioOut = $('io-out'), list = $('parts-list'), note = $('main-note');
-  wireHot(viewer, [ioOut], list);
+  const list = $('parts-list'), note = $('main-note');
+  wireHot(viewer, [], list);
   const gallery = index.filter(x => x.kind === 'gallery');
   let token = 0;
   const show = async item => {
@@ -412,11 +385,8 @@ async function initMain(index) {
       const names = m.parts.map(p => p.name);
       const colors = colorsFor(names);
       viewer.setModel(m, colors);
-      ioIn.textContent = m.prompt.text;
-      ioOut.innerHTML = highlightScript(m.script, colors);
-      ioIn.scrollTop = 0; ioOut.scrollTop = 0;
       list.innerHTML = names.map(n => `<li data-part="${esc(n)}"><i style="background:${colors[n]}"></i>${esc(n)}</li>`).join('');
-      note.textContent = `A typical ${m.category} from the benchmark. Drag to rotate; point at a part to see its name.`;
+      note.textContent = `A typical ${m.category} from the benchmark. Drag to rotate; click, then scroll to zoom.`;
     } catch (err) { viewer.fail(err); }
   };
   radioGroup($('pick-example'), gallery.map(g => ({ ...g, label: CAT[g.category] || g.category })), it => show(it));

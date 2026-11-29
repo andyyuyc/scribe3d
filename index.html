@@ -49,7 +49,7 @@
     <div class="hero-cat" id="hero-cat"></div>
   </div>
   <p class="claim">A VR sketch, written down as coordinates, becomes a program of named parts built where it was drawn.</p>
-  <p class="sub">Strokes appear in the order they were drawn; each part appears as the model&rsquo;s program creates it.</p>
+  <p class="sub">Strokes appear in the order they were drawn, then the program&rsquo;s named parts appear one by one.</p>
 </section>
 
 <section class="card" aria-labelledby="abstract-h">
@@ -81,37 +81,23 @@
 
 <section class="card" id="demo" aria-labelledby="demo-h">
   <h2 id="demo-h">Interactive Demo</h2>
-  <p class="intro">Pick a sketch and see what the model reads and what it writes.</p>
-  <div class="explorer">
-    <div class="stage-col">
-      <div class="toolbar">
-        <div class="seg" role="radiogroup" aria-label="Example sketch" id="pick-example"></div>
-        <div class="seg" role="radiogroup" aria-label="What to show" id="pick-mode">
-          <button type="button" role="radio" aria-checked="false" data-mode="strokes">Strokes</button>
-          <button type="button" role="radio" aria-checked="true" data-mode="both">Both</button>
-          <button type="button" role="radio" aria-checked="false" data-mode="parts">Parts</button>
-        </div>
+  <p class="intro">Pick a sketch, switch between the strokes and the parts, and point at a part to see its name.</p>
+  <div class="demo">
+    <div class="toolbar">
+      <div class="seg" role="radiogroup" aria-label="Example sketch" id="pick-example"></div>
+      <div class="seg" role="radiogroup" aria-label="What to show" id="pick-mode">
+        <button type="button" role="radio" aria-checked="false" data-mode="strokes">Strokes</button>
+        <button type="button" role="radio" aria-checked="true" data-mode="both">Both</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="parts">Parts</button>
       </div>
-      <div class="stage" id="stage-main">
-        <div class="stage-msg" aria-live="polite">The 3D view loads when you scroll here.</div>
-        <div class="tip" hidden></div>
-        <div class="order-key" aria-hidden="true"><span>first stroke</span><i></i><span>last stroke</span></div>
-      </div>
-      <p class="stage-note" id="main-note"></p>
     </div>
-    <div class="io-col">
-      <div class="io">
-        <h3>What the model reads</h3>
-        <p class="io-sub">The prompt it receives, with five line drawings of the strokes.</p>
-        <pre class="code code-in" id="io-in" tabindex="0"></pre>
-      </div>
-      <div class="io">
-        <h3>What it writes</h3>
-        <p class="io-sub">Point at a part name to find the part.</p>
-        <pre class="code code-out" id="io-out" tabindex="0"></pre>
-      </div>
-      <ul class="parts-list" id="parts-list" aria-label="Named parts"></ul>
+    <div class="stage" id="stage-main">
+      <div class="stage-msg" aria-live="polite">The 3D view loads when you scroll here.</div>
+      <div class="tip" hidden></div>
+      <div class="order-key" aria-hidden="true"><span>first stroke</span><i></i><span>last stroke</span></div>
     </div>
+    <ul class="parts-list" id="parts-list" aria-label="Named parts"></ul>
+    <p class="stage-note" id="main-note"></p>
   </div>
 </section>
 
