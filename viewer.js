@@ -1,5 +1,6 @@
-// Scribe3D project page: interactive views of sketch strokes and the named parts built from them.
-// Data: models/*.json written by sketch_bench/code/project_page_export.py (int16-quantized, same frame for strokes and parts).
+// Scribe3D project page: an animated overview (strokes drawn in order, then the program's parts appear in place),
+// an explorer for the median sketch of each category, and before/after views of single-part edits.
+// Data: models/*.json written by sketch_bench/code/project_page_export.py (int16-quantized; strokes and parts share one frame).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -11,6 +12,7 @@ const EDIT_BASE = '#aeb8c8', EDIT_HI = '#d94f4f';
 const SEE_THROUGH = '#b4bdcb';   // parts in the 'Both' view: one neutral color so the strokes stay readable
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CAT = { airplane: 'Airplane', cabinet: 'Cabinet', chair: 'Chair', table: 'Table' };
+const $ = id => document.getElementById(id);
 
 // ---------- data ----------
 const cache = new Map();
@@ -53,19 +55,23 @@ function strokeGeometry(b64, radius) {
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   return new THREE.TubeGeometry(curve, Math.min(600, Math.max(8, pts.length * 3)), radius, 6, false);
 }
+function colorsFor(names) {
+  const c = {}; names.forEach((n, i) => { c[n] = PALETTE[i % PALETTE.length]; }); return c;
+}
 
 // ---------- viewer ----------
 class Viewer {
-  constructor(stage, { autoRotate = false } = {}) {
+  constructor(stage, { autoRotate = false, rotateSpeed = 0.9, hover = true } = {}) {
     this.stage = stage;
     this.msg = stage.querySelector('.stage-msg');
     this.tip = stage.querySelector('.tip');
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D view: drag to rotate, scroll or pinch to zoom');
-    this.renderer.domElement.setAttribute('role', 'img');
-    stage.prepend(this.renderer.domElement);
+    const el = this.renderer.domElement;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', 'Interactive 3D view: drag to rotate; click, then scroll to zoom');
+    stage.prepend(el);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.01, 100);
@@ -75,35 +81,35 @@ class Viewer {
 
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.parts = new Map();
+    this.strokes = [];
     this.strokeGroup = new THREE.Group();
     this.mode = 'both';
+    this.hot = null;
+    this.onHot = null;
 
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls = new OrbitControls(this.camera, el);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.8;
     this.controls.autoRotate = autoRotate && !reduceMotion;
-    this.controls.autoRotateSpeed = 0.9;
+    this.controls.autoRotateSpeed = rotateSpeed;
     this.controls.addEventListener('start', () => { this.controls.autoRotate = false; });
+    this.controls.addEventListener('change', () => this.request());
     // the wheel scrolls the page until the reader clicks into the view; then it zooms until the pointer leaves
     this.controls.enableZoom = false;
-    this.renderer.domElement.addEventListener('pointerdown', () => { this.controls.enableZoom = true; });
-    this.renderer.domElement.addEventListener('pointerleave', () => { this.controls.enableZoom = false; });
-    this.controls.addEventListener('change', () => this.request());
+    el.addEventListener('pointerdown', () => { this.controls.enableZoom = true; });
+    el.addEventListener('pointerleave', () => { this.controls.enableZoom = false; });
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
-    this.hot = null;
-    this.onHot = null;
-    const el = this.renderer.domElement;
-    el.addEventListener('pointermove', e => this.hover(e));
-    el.addEventListener('pointerleave', () => { this.setHot(null); this.tip.hidden = true; });
-
+    if (hover) {
+      el.addEventListener('pointermove', e => this.hover(e));
+      el.addEventListener('pointerleave', () => { this.setHot(null); this.tip.hidden = true; });
+    }
     new ResizeObserver(() => this.resize()).observe(stage);
     this.resize();
     this.running = false;
-    new IntersectionObserver(([en]) => { this.visible = en.isIntersecting; if (this.visible) this.loop(); })
-      .observe(stage);
+    new IntersectionObserver(([en]) => { this.visible = en.isIntersecting; if (this.visible) this.loop(); }).observe(stage);
   }
   resize() {
     const w = this.stage.clientWidth, h = this.stage.clientHeight;
@@ -118,6 +124,7 @@ class Viewer {
     if (this.running) return;
     this.running = true;
     const tick = () => {
+      if (this.onFrame) this.onFrame();
       const moved = this.controls.update();
       if (moved || this.dirty || this.controls.autoRotate) {
         this.renderer.render(this.scene, this.camera);
@@ -131,11 +138,11 @@ class Viewer {
     this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     this.root.clear();
     this.parts.clear();
+    this.strokes = [];
     this.strokeGroup = new THREE.Group();
     this.hot = null;
   }
-  // m: exported model; colors: name -> css color
-  setModel(m, colors, { keepView = false } = {}) {
+  setModel(m, colors) {
     this.clear();
     this.model = m;
     const radius = Math.max(0.0035, 0.32 / m.half_cm);      // about 3 mm tubes
@@ -146,33 +153,31 @@ class Viewer {
       const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: orderColor(n > 1 ? i / (n - 1) : 0), roughness: 0.55 }));
       mesh.renderOrder = 1;
       this.strokeGroup.add(mesh);
+      this.strokes.push(mesh);
     });
     this.root.add(this.strokeGroup);
-    for (const p of m.parts) this.addPart(p.name, partGeometry(p), colors[p.name]);
-
+    for (const p of m.parts) {
+      const mat = new THREE.MeshStandardMaterial({ color: colors[p.name], roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(partGeometry(p), mat);
+      mesh.userData.name = p.name;
+      mesh.userData.color = colors[p.name];
+      this.parts.set(p.name, mesh);
+      this.root.add(mesh);
+    }
     const box = new THREE.Box3().setFromObject(this.root);
     const grid = new THREE.GridHelper(3.2, Math.max(4, Math.round(3.2 / (10 / m.half_cm))), 0xc9d1de, 0xdde3ec);
     grid.position.y = box.min.y - 0.003;
     grid.material.transparent = true; grid.material.opacity = 0.8;
     this.root.add(grid);
     this.applyMode();
-    if (!keepView) this.frame(box);
+    this.frame(box);
     this.msg.textContent = '';
     this.request();
   }
-  addPart(name, geom, color) {
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.0, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.userData.name = name;
-    mesh.userData.color = color;
-    this.parts.set(name, mesh);
-    this.root.add(mesh);
-    return mesh;
-  }
   replacePart(name, geom) {
-    const old = this.parts.get(name);
-    if (!old || old.geometry === geom) return;
-    old.geometry = geom;          // the caller owns both geometries and disposes them
+    const mesh = this.parts.get(name);
+    if (!mesh || mesh.geometry === geom) return;
+    mesh.geometry = geom;          // the caller owns both geometries and disposes them
     this.request();
   }
   frame(box) {
@@ -232,9 +237,7 @@ class Viewer {
     if (!fromOutside && this.onHot) this.onHot(name);
     this.request();
   }
-  fail(err) {
-    this.msg.textContent = 'The 3D view could not load. ' + (err && err.message ? err.message : '');
-  }
+  fail(err) { this.msg.textContent = 'The 3D view could not load. ' + (err && err.message ? err.message : ''); }
 }
 
 function webglOK() {
@@ -243,7 +246,7 @@ function webglOK() {
 }
 
 // ---------- page helpers ----------
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function radioGroup(container, items, onPick) {
   container.innerHTML = '';
   const buttons = items.map((it, i) => {
@@ -266,9 +269,6 @@ function radioGroup(container, items, onPick) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); select((cur - 1 + buttons.length) % buttons.length, true); }
   });
   return select;
-}
-function colorsFor(names) {
-  const c = {}; names.forEach((n, i) => { c[n] = PALETTE[i % PALETTE.length]; }); return c;
 }
 // script with part-name string literals colored like their parts
 function highlightScript(src, colors) {
@@ -298,13 +298,115 @@ function wireHot(viewer, codeEls, list) {
     el.addEventListener('mouseout', leave);
   }
 }
+// where in the program each part is first named (program order) and the line that names it
+function partLines(script, names) {
+  const lines = script.split('\n');
+  return names.map(n => {
+    let at = -1;
+    for (const q of ['"', "'"]) { const k = script.indexOf(q + n + q); if (k >= 0 && (at < 0 || k < at)) at = k; }
+    if (at < 0) {
+      const stem = n.replace(/[LR]$|(Left|Right)$/, '');
+      const k = stem.length > 2 ? script.indexOf(stem) : -1;
+      at = k;
+    }
+    const lineNo = at < 0 ? -1 : script.slice(0, at).split('\n').length - 1;
+    return { name: n, at: at < 0 ? Infinity : at, line: lineNo < 0 ? `# ${n}` : lines[lineNo].trim() };
+  }).sort((a, b) => a.at - b.at);
+}
 
-// ---------- main explorer ----------
+// ---------- animated overview ----------
+async function initHero(index) {
+  const stage = $('stage-hero');
+  const viewer = new Viewer(stage, { autoRotate: true, rotateSpeed: 0.55, hover: false });
+  const label = $('hero-label'), text = $('hero-text'), cat = $('hero-cat'), btn = $('hero-play');
+  const items = ['airplane', 'chair', 'table', 'cabinet']
+    .map(c => index.find(x => x.kind === 'gallery' && x.category === c)).filter(Boolean);
+  let k = 0, m = null, plan = null, clock = 0, last = null, playing = !reduceMotion, loading = false;
+
+  const setText = (lab, s, fromEnd) => {
+    if (label.textContent !== lab) label.textContent = lab;
+    text.classList.toggle('from-start', !fromEnd);
+    const span = text.firstElementChild || text.appendChild(document.createElement('span'));
+    if (span.textContent !== s) span.textContent = s;
+  };
+  const strokeJSON = mm => { const t = mm.prompt.text, a = t.indexOf('[{'), b = t.lastIndexOf('}]'); return a >= 0 ? t.slice(a, b + 2) : ''; };
+
+  async function load(i) {
+    loading = true;
+    try {
+      m = await getJSON('models/' + items[i].file);
+      const names = m.parts.map(p => p.name);
+      viewer.setModel(m, colorsFor(names));
+      viewer.setMode('parts');
+      viewer.strokeGroup.visible = true;
+      const order = partLines(m.script, names);
+      const nS = viewer.strokes.length, nP = order.length;
+      const T1 = Math.min(4.5, Math.max(2.6, nS * 0.04)), T2 = Math.min(4.8, Math.max(2.2, nP * 0.42));
+      plan = { order, json: strokeJSON(m), T1, P0: T1 + 0.4, T2, F0: T1 + 0.4 + T2 + 0.3, end: T1 + 0.4 + T2 + 0.3 + 1.0 + 2.6 };
+      for (const s of viewer.strokes) { s.material.transparent = true; s.material.opacity = 1; }
+      for (const mesh of viewer.parts.values()) { mesh.material.transparent = true; mesh.material.depthWrite = false; }
+      cat.textContent = `${CAT[m.category]}, the median sketch`;
+      clock = reduceMotion ? plan.end - 0.01 : 0;
+      apply();
+    } catch (err) { viewer.fail(err); }
+    loading = false;
+  }
+  function apply() {
+    if (!plan) return;
+    const t = clock, S = viewer.strokes, nS = S.length;
+    // strokes, drawn one after another in drawing order
+    const pS = Math.min(1, t / plan.T1) * nS;
+    S.forEach((s, i) => {
+      const g = s.geometry, seg = g.parameters.tubularSegments, rad = g.parameters.radialSegments;
+      const f = Math.min(1, Math.max(0, pS - i));
+      g.setDrawRange(0, Math.floor(f * seg) * rad * 6);
+      s.material.opacity = t < plan.F0 ? 1 : Math.max(0.12, 1 - (t - plan.F0) / 1.0 * 0.88);
+    });
+    // parts, in program order, each fading in where it belongs
+    const per = plan.T2 / Math.max(1, plan.order.length);
+    let cur = null;
+    plan.order.forEach((o, j) => {
+      const mesh = viewer.parts.get(o.name);
+      const a = Math.min(1, Math.max(0, (t - plan.P0 - j * per) / 0.45));
+      mesh.visible = a > 0;
+      mesh.material.opacity = a;
+      const solid = a >= 1 && t >= plan.F0;
+      mesh.material.transparent = !solid; mesh.material.depthWrite = solid;
+      if (t >= plan.P0 + j * per) cur = o;
+    });
+    if (t < plan.T1 + 0.2) setText('Strokes as text', plan.json.slice(0, Math.floor(Math.min(1, t / plan.T1) * plan.json.length)), true);
+    else if (t < plan.F0) setText('Program', cur ? cur.line : 'import bpy', false);
+    else setText('Result', `${plan.order.length} named parts, built where the strokes were drawn`, false);
+    viewer.request();
+  }
+  viewer.onFrame = () => {
+    const now = performance.now();
+    const dt = last == null ? 0 : Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (!playing || loading || !plan) return;
+    clock += dt;
+    if (clock >= plan.end) { k = (k + 1) % items.length; plan = null; load(k); return; }
+    apply();
+  };
+  const setPlaying = p => {
+    playing = p;
+    btn.textContent = p ? 'Pause' : 'Play';
+    btn.setAttribute('aria-label', p ? 'Pause the animation' : 'Play the animation');
+    viewer.controls.autoRotate = p && !reduceMotion;
+    if (p && plan && clock >= plan.end - 0.02) { k = (k + 1) % items.length; plan = null; load(k); }
+    viewer.request();
+  };
+  btn.addEventListener('click', () => setPlaying(!playing));
+  viewer.renderer.domElement.addEventListener('pointerdown', () => { if (playing) setPlaying(false); });
+  setPlaying(playing);
+  await load(0);
+}
+
+// ---------- explorer ----------
 async function initMain(index) {
-  const stage = document.getElementById('stage-main');
-  const viewer = new Viewer(stage, { autoRotate: true });
-  const ioIn = document.getElementById('io-in'), ioOut = document.getElementById('io-out');
-  const list = document.getElementById('parts-list'), note = document.getElementById('main-note');
+  const stage = $('stage-main');
+  const viewer = new Viewer(stage);
+  const ioIn = $('io-in'), ioOut = $('io-out'), list = $('parts-list'), note = $('main-note');
   wireHot(viewer, [ioOut], list);
   const gallery = index.filter(x => x.kind === 'gallery');
   let token = 0;
@@ -317,18 +419,17 @@ async function initMain(index) {
       const names = m.parts.map(p => p.name);
       const colors = colorsFor(names);
       viewer.setModel(m, colors);
-      viewer.controls.autoRotate = viewer.controls.autoRotate && !reduceMotion;
       ioIn.textContent = m.prompt.text;
       ioOut.innerHTML = highlightScript(m.script, colors);
       ioIn.scrollTop = 0; ioOut.scrollTop = 0;
       list.innerHTML = names.map(n => `<li data-part="${esc(n)}"><i style="background:${colors[n]}"></i>${esc(n)}</li>`).join('');
       const f = m.fscore;
-      note.innerHTML = `The ${esc(m.category)} at the median F-score of Scribe3D among the ${m.n_in_category} test ${esc(m.category)}s, ` +
-        `so it was not picked for looks. F-score on this sketch: <strong>Scribe3D ${f.ours.toFixed(1)}</strong>, trained VRSketch2Shape ${f.trained.toFixed(1)}. ` +
-        `${m.parts.length} named parts. Drag to rotate, click and scroll to zoom, point at a part to see its name.`;
+      note.innerHTML = `The ${esc(m.category)} at the median F-score of Scribe3D among the ${m.n_in_category} test ${esc(m.category)}s. ` +
+        `F-score on this sketch: <strong>Scribe3D ${f.ours.toFixed(1)}</strong>, trained VRSketch2Shape ${f.trained.toFixed(1)}. ` +
+        `Drag to rotate, click and scroll to zoom, point at a part to see its name.`;
     } catch (err) { viewer.fail(err); }
   };
-  radioGroup(document.getElementById('pick-example'), gallery.map(g => ({ ...g, label: CAT[g.category] || g.category })), it => show(it));
+  radioGroup($('pick-example'), gallery.map(g => ({ ...g, label: CAT[g.category] || g.category })), it => show(it));
   const modeBtns = [...document.querySelectorAll('#pick-mode button')];
   const setMode = (mode, focus) => {
     modeBtns.forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
@@ -336,7 +437,7 @@ async function initMain(index) {
     stage.querySelector('.order-key').style.visibility = mode === 'parts' ? 'hidden' : 'visible';
   };
   modeBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
-  document.getElementById('pick-mode').addEventListener('keydown', e => {
+  $('pick-mode').addEventListener('keydown', e => {
     const cur = modeBtns.findIndex(b => b.getAttribute('aria-checked') === 'true');
     const d = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ? -1 : 0;
     if (d) { e.preventDefault(); setMode(modeBtns[(cur + d + modeBtns.length) % modeBtns.length].dataset.mode, true); }
@@ -347,12 +448,9 @@ async function initMain(index) {
 
 // ---------- edit explorer ----------
 async function initEdit(index) {
-  const stage = document.getElementById('stage-edit');
-  const viewer = new Viewer(stage);
+  const viewer = new Viewer($('stage-edit'));
   viewer.setMode('parts');
-  const toggle = document.getElementById('toggle-edit');
-  const req = document.getElementById('edit-request'), check = document.getElementById('edit-check');
-  const diff = document.getElementById('edit-diff'), note = document.getElementById('edit-note');
+  const toggle = $('toggle-edit'), req = $('edit-request'), check = $('edit-check'), diff = $('edit-diff'), note = $('edit-note');
   const edits = index.filter(x => x.kind === 'edit');
   const LABEL = { WingL: 'Airplane wing', SeatCushion: 'Chair cushion', RightFrontLeg: 'Table leg', Seat: 'Chair seat' };
   let cur = null, after = false, token = 0;
@@ -380,12 +478,10 @@ async function initEdit(index) {
       const colors = {}; m.parts.forEach(p => { colors[p.name] = p.name === m.target ? EDIT_HI : EDIT_BASE; });
       viewer.setModel(m, colors);
       viewer.setMode('parts');
-      // the viewer owns the "before" geometry; keep copies so the toggle can swap
       for (const p of m.parts) geoms.set('before:' + p.name, viewer.parts.get(p.name).geometry.clone());
       for (const p of m.after) geoms.set('after:' + p.name, partGeometry(p));
       req.innerHTML = `<span class="target">${esc(m.target)}</span>&ldquo;${esc(m.prompt)}&rdquo;`;
-      const others = m.parts.length - 1;
-      check.innerHTML = `<strong>${m.unchanged.length} of ${others}</strong> other parts are rebuilt identically; ` +
+      check.innerHTML = `<strong>${m.unchanged.length} of ${m.parts.length - 1}</strong> other parts are rebuilt identically; ` +
         `only <strong>${esc(m.changed.join(', '))}</strong> changed.`;
       diff.innerHTML = m.diff.split('\n').map(l => {
         const cls = l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
@@ -396,29 +492,35 @@ async function initEdit(index) {
     } catch (err) { viewer.fail(err); }
   };
   toggle.addEventListener('click', () => { after = !after; apply(); });
-  radioGroup(document.getElementById('pick-edit'), edits.map(e => ({ ...e, label: LABEL[e.target] || e.target })), it => show(it));
+  radioGroup($('pick-edit'), edits.map(e => ({ ...e, label: LABEL[e.target] || e.target })), it => show(it));
   show(edits[0]);
 }
 
 // ---------- boot ----------
-document.getElementById('copy-bib').addEventListener('click', async e => {
+$('copy-bib').addEventListener('click', async e => {
   const b = e.currentTarget;
-  try { await navigator.clipboard.writeText(document.getElementById('bib-text').textContent); b.textContent = 'Copied'; }
-  catch { b.textContent = 'Select the text above to copy'; }
-  setTimeout(() => { b.textContent = 'Copy BibTeX'; }, 2000);
+  try {
+    await navigator.clipboard.writeText($('bib-text').textContent);
+    b.classList.add('done'); b.setAttribute('aria-label', 'Copied');
+    setTimeout(() => { b.classList.remove('done'); b.setAttribute('aria-label', 'Copy BibTeX'); }, 1800);
+  } catch { b.setAttribute('aria-label', 'Copy failed: select the text to copy it'); }
 });
 
 (async () => {
   const stages = document.querySelectorAll('.stage');
   if (!webglOK()) {
-    stages.forEach(s => { s.querySelector('.stage-msg').textContent = 'This browser cannot show WebGL, so the 3D views are off. The figures below show the same results.'; });
+    stages.forEach(s => { s.querySelector('.stage-msg').textContent = 'This browser cannot show WebGL, so the 3D views are off. The figures on this page show the same results.'; });
+    document.querySelector('.hero-bar').hidden = true;
     return;
   }
   let index;
   try { index = await getJSON('models/index.json'); }
   catch (err) { stages.forEach(s => { s.querySelector('.stage-msg').textContent = 'The 3D examples could not load. ' + err.message; }); return; }
-  initMain(index);
-  const editStage = document.getElementById('stage-edit');
-  const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { io.disconnect(); initEdit(index); } }, { rootMargin: '400px' });
-  io.observe(editStage);
+  initHero(index);
+  const lazy = (id, fn) => {
+    const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { io.disconnect(); fn(index); } }, { rootMargin: '500px' });
+    io.observe($(id));
+  };
+  lazy('stage-main', initMain);
+  lazy('stage-edit', initEdit);
 })();
